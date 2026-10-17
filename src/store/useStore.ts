@@ -13,10 +13,50 @@ import { numberToWords } from '../utils/numberToWords';
 import { formatDate, formatTime, getCurrentFY, getFYFromDate } from '../utils/format';
 import * as realDb from '../lib/db';
 import * as demoDb from '../lib/db.demo';
+import { API_ENABLED } from '../lib/api';
+import * as apiDb from '../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
 const ORDER_DRAFT_STORAGE_KEY = 'millbook-order-draft';
+
+// One load at a time, however many times loadRemainingData() is called.
+let remainingDataLoad: Promise<void> | null = null;
+
+// The next number of each series, from the numbers that already exist.
+function deriveCounters(
+  invoiceNumbers: string[],
+  proformaInvoices: Invoice[],
+  receiptIds: string[],
+) {
+  const invoiceCounters: Record<string, number> = {};
+  const testInvoiceCounters: Record<string, number> = {};
+  for (const invoiceNo of invoiceNumbers) {
+    const match = invoiceNo.match(/^(INV|TEST)\/(\d{4})\/(\d{2})\/(\d+)/);
+    if (match) {
+      const key = `${match[2]}-${match[3]}`;
+      const seq = parseInt(match[4], 10);
+      const counters = match[1] === 'TEST' ? testInvoiceCounters : invoiceCounters;
+      counters[key] = Math.max(counters[key] ?? 0, seq);
+    }
+  }
+
+  const proformaCounters: Record<string, number> = {};
+  for (const inv of proformaInvoices) {
+    const match = inv.invoiceNo.match(/^PRO\/(\d{4})\/(\d{2})\/(\d+)/);
+    if (match) {
+      const key = `${match[1]}-${match[2]}`;
+      const seq = parseInt(match[3], 10);
+      proformaCounters[key] = Math.max(proformaCounters[key] ?? 0, seq);
+    }
+  }
+
+  const receiptSeq = receiptIds.reduce(
+    (max, id) => Math.max(max, parseInt(id.replace('REC-', ''), 10) || 0),
+    0,
+  );
+  return { invoiceCounters, testInvoiceCounters, proformaCounters, receiptSeq };
+}
 
 // Supabase errors are plain objects {message, details, hint, code}, not Error instances.
 function fmtErr(err: unknown): string {
@@ -37,6 +77,9 @@ interface AppState {
   orgId: string | null;
   isInitialized: boolean;
   initError: string | null;
+  // False only with the REST API in use, between startup (which then loads
+  // just what the Dashboard needs) and the first visit to any other screen.
+  fullDataLoaded: boolean;
 
   // Navigation
   currentPage: AppPage;
@@ -115,6 +158,7 @@ interface AppState {
 
   // Init
   initializeApp(): Promise<void>;
+  loadRemainingData(): Promise<void>;
   // Navigation
   navigate(page: AppPage, params?: { customerId?: string; invoiceId?: string; editCustomerId?: string; employeeId?: string }): void;
 
@@ -240,6 +284,7 @@ export const useStore = create<AppState>()(
       orgId: null,
       isInitialized: false,
       initError: null,
+      fullDataLoaded: true,
 
       // Navigation
       currentPage: 'setup',
@@ -352,6 +397,32 @@ export const useStore = create<AppState>()(
           localStorage.removeItem(`bp_cache_${orgId}`);
           localStorage.removeItem(`catalog_seeded_${orgId}`);
 
+          // With the REST API, startup is one GET /bootstrap: the profile,
+          // prices, reorder levels and stock balances the Dashboard and the
+          // Sidebar need. Everything else waits for loadRemainingData().
+          if (API_ENABLED) {
+            const boot = await apiDb.loadBootstrap();
+            const s = get();
+            set({
+              orgId,
+              isInitialized: true,
+              initError: null,
+              fullDataLoaded: false,
+              businessProfile: boot.businessProfile,
+              readyStock: boot.stock.ready,
+              packagingStock: boot.stock.packaging,
+              rawMaterialStock: boot.stock.raw,
+              priceList: { ...DEFAULT_PRICES, ...boot.priceList, ...s.priceList },
+              reorderLevels: {
+                raw: { ...s.reorderLevels.raw, ...boot.reorderLevels.raw },
+                packaging: { ...s.reorderLevels.packaging, ...boot.reorderLevels.packaging },
+                ready: { ...s.reorderLevels.ready, ...boot.reorderLevels.ready },
+              },
+              currentPage: boot.businessProfile ? 'dashboard' : 'setup',
+            });
+            return;
+          }
+
           // Seed catalog entries (SKUs, packaging materials) on every startup.
           // initializeCatalog uses ON CONFLICT DO NOTHING so it is always safe to run.
           try {
@@ -400,35 +471,8 @@ export const useStore = create<AppState>()(
             db.loadSalaryRecords(orgId),
           ]);
 
-          // Derive invoice counters from invoice numbers alone
-          const invoiceCounters: Record<string, number> = {};
-          const testInvoiceCounters: Record<string, number> = {};
-          for (const invoiceNo of invoiceNumbers) {
-            const match = invoiceNo.match(/^(INV|TEST)\/(\d{4})\/(\d{2})\/(\d+)/);
-            if (match) {
-              const key = `${match[2]}-${match[3]}`;
-              const seq = parseInt(match[4], 10);
-              const counters = match[1] === 'TEST' ? testInvoiceCounters : invoiceCounters;
-              counters[key] = Math.max(counters[key] ?? 0, seq);
-            }
-          }
-
-          // Derive proforma counters from loaded proforma invoices
-          const proformaCounters: Record<string, number> = {};
-          for (const inv of proformaInvoices) {
-            const match = inv.invoiceNo.match(/^PRO\/(\d{4})\/(\d{2})\/(\d+)/);
-            if (match) {
-              const key = `${match[1]}-${match[2]}`;
-              const seq = parseInt(match[3], 10);
-              proformaCounters[key] = Math.max(proformaCounters[key] ?? 0, seq);
-            }
-          }
-
-          // Derive the payment-receipt sequence counter from ids alone
-          const receiptSeq = receiptIds.reduce(
-            (max, id) => Math.max(max, parseInt(id.replace('REC-', ''), 10) || 0),
-            0,
-          );
+          const { invoiceCounters, testInvoiceCounters, proformaCounters, receiptSeq } =
+            deriveCounters(invoiceNumbers, proformaInvoices, receiptIds);
 
           const s = get();
 
@@ -436,6 +480,7 @@ export const useStore = create<AppState>()(
             orgId,
             isInitialized: true,
             initError: null,
+            fullDataLoaded: true,
             businessProfile,
             customers,
             customerSeq,
@@ -482,6 +527,72 @@ export const useStore = create<AppState>()(
       },
 
       // ─── Navigation ──────────────────────────────────────────────────
+
+      // The data startup skipped in API mode: what the screens other than the
+      // Dashboard read from the store. Still loaded through Supabase, until
+      // each of those screens moves to the API.
+      loadRemainingData() {
+        const { orgId, fullDataLoaded } = get();
+        if (!orgId || fullDataLoaded) return Promise.resolve();
+        remainingDataLoad ??= (async () => {
+          try {
+            try {
+              await db.initializeCatalog(orgId);
+            } catch (catErr) {
+              console.warn('[initializeCatalog] Failed to seed catalog, will retry on next startup:', catErr);
+            }
+            const [
+              { customers, seq: customerSeq },
+              invoiceNumbers,
+              proformaInvoices,
+              receiptIds,
+              packagingEntries,
+              productionLogs,
+              stockData,
+              expenses,
+              employees,
+              employeeLeaves,
+              employeeAdvances,
+              salaryRecords,
+            ] = await Promise.all([
+              db.loadCustomers(orgId),
+              db.loadInvoiceNumbers(orgId),
+              db.loadProformaInvoices(orgId),
+              db.loadPaymentReceiptIds(orgId),
+              db.loadPackagingEntries(orgId),
+              db.loadProductionLogs(orgId),
+              db.loadStockData(orgId),
+              db.loadExpenses(orgId),
+              db.loadEmployees(orgId),
+              db.loadEmployeeLeaves(orgId),
+              db.loadEmployeeAdvances(orgId),
+              db.loadSalaryRecords(orgId),
+            ]);
+            set({
+              fullDataLoaded: true,
+              customers,
+              customerSeq,
+              invoices: [],
+              ...deriveCounters(invoiceNumbers, proformaInvoices, receiptIds),
+              proformaInvoices,
+              paymentReceipts: [],
+              packagingEntries,
+              productionLogs,
+              ...stockData,
+              expenses,
+              employees,
+              employeeLeaves,
+              employeeAdvances,
+              salaryRecords,
+            });
+          } catch (err) {
+            const msg = fmtErr(err);
+            console.error('[loadRemainingData] Failed to load from database:', msg);
+            set({ initError: msg });
+          }
+        })().finally(() => { remainingDataLoad = null; });
+        return remainingDataLoad;
+      },
 
       navigate(page, params = {}) {
         set({

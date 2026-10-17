@@ -8,13 +8,15 @@ import TruckLoadSheet from './TruckLoadSheet';
 import type { Invoice } from '../../types';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
 const PAGE_SIZE = 25;
 
 export default function InvoiceHistory() {
-  const { orgId, navigate, cancelInvoice, updateInvoicePaymentMode } = useStore();
+  const { orgId, navigate, cancelInvoice, updateInvoicePaymentMode, loadRemainingData } = useStore();
   const [totalRevenue, setTotalRevenue] = useState<number | null>(null);
   const [docTab, setDocTab] = useState<'invoice' | 'proforma'>('invoice');
   const [search, setSearch] = useState('');
@@ -49,9 +51,10 @@ export default function InvoiceHistory() {
     setLoading(true);
     setLoadError(null);
     try {
+      const source = API_ENABLED ? apiDb : db;
       const result = isProformaTab
-        ? await db.loadProformaInvoicesPage(activeOrgId, pageNum, PAGE_SIZE, debouncedSearch, paymentFilter)
-        : await db.loadInvoicesPage(activeOrgId, pageNum, PAGE_SIZE, debouncedSearch, paymentFilter, showCancelled);
+        ? await source.loadProformaInvoicesPage(activeOrgId, pageNum, PAGE_SIZE, debouncedSearch, paymentFilter)
+        : await source.loadInvoicesPage(activeOrgId, pageNum, PAGE_SIZE, debouncedSearch, paymentFilter, showCancelled);
       setRows(result.invoices);
       setTotalCount(result.totalCount);
       setPage(pageNum);
@@ -398,13 +401,19 @@ export default function InvoiceHistory() {
         grandTotal={pendingInvoice.grandTotal}
         paymentMode={pendingInvoice.paymentMode}
         onConfirm={() => {
-          cancelInvoice(pendingInvoice);
-          setPendingCancelId(null);
-          // Keep the currently-loaded page in sync without an extra round-trip.
-          setRows(rs => showCancelled
-            ? rs.map(r => r.id === pendingInvoice.id ? { ...r, cancelled: true } : r)
-            : rs.filter(r => r.id !== pendingInvoice.id));
-          if (!showCancelled) setTotalCount(c => Math.max(0, c - 1));
+          const cancel = () => {
+            cancelInvoice(pendingInvoice);
+            setPendingCancelId(null);
+            // Keep the currently-loaded page in sync without an extra round-trip.
+            setRows(rs => showCancelled
+              ? rs.map(r => r.id === pendingInvoice.id ? { ...r, cancelled: true } : r)
+              : rs.filter(r => r.id !== pendingInvoice.id));
+            if (!showCancelled) setTotalCount(c => Math.max(0, c - 1));
+          };
+          // Cancelling still goes through the store, which needs its stock
+          // data; API mode loads that only when it is first needed.
+          if (useStore.getState().fullDataLoaded) cancel();
+          else loadRemainingData().then(cancel);
         }}
         onCancel={() => setPendingCancelId(null)}
       />
@@ -416,11 +425,11 @@ export default function InvoiceHistory() {
         title="View Total Revenue"
         description="Enter the 4-digit password to view total revenue."
         skipConfirmStep
-        onConfirm={() => {
+        onConfirm={(pin) => {
           setRevenueVisible(true);
           setShowRevenuePasswordModal(false);
           const activeOrgId = orgId ?? db.FIXED_ORG_ID;
-          db.getInvoiceTotalRevenue(activeOrgId)
+          (API_ENABLED ? apiDb.getInvoiceTotalRevenue(pin) : db.getInvoiceTotalRevenue(activeOrgId))
             .then(setTotalRevenue)
             .catch(err => console.error('Failed to load total revenue', err));
         }}

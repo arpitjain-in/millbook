@@ -10,6 +10,8 @@ import Layout from '../Layout/Layout';
 import type { Invoice } from '../../types';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
@@ -141,12 +143,22 @@ export default function Dashboard() {
   const [todayWithItems, setTodayWithItems] = useState<Invoice[]>([]);
   const [recentInvoicesList, setRecentInvoicesList] = useState<Invoice[]>([]);
   const [outstandingByCustomer, setOutstandingByCustomer] = useState<Record<string, number>>({});
+  // With the REST API (VITE_API_URL set), one GET /dashboard replaces the four
+  // fetches above and the server computes every figure.
+  const [apiData, setApiData] = useState<apiDb.DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
     setLoading(true);
+    if (API_ENABLED) {
+      apiDb.loadDashboard()
+        .then(data => { if (!cancelled) setApiData(data); })
+        .catch(err => console.error('Failed to load the dashboard from the API', err))
+        .finally(() => { if (!cancelled) setLoading(false); });
+      return () => { cancelled = true; };
+    }
     Promise.allSettled([
       db.loadInvoicesSince(orgId, thirtyDaysAgo),
       db.loadInvoicesForDate(orgId, TODAY),
@@ -173,21 +185,21 @@ export default function Dashboard() {
     () => recent30d.filter(i => !i.cancelled && i.invoiceDate === TODAY),
     [recent30d, TODAY],
   );
-  const todayRevenue = useMemo(
+  const localTodayRevenue = useMemo(
     () => todayInvoices.reduce((s, i) => s + i.grandTotal, 0),
     [todayInvoices],
   );
-  const todayCash = useMemo(
+  const localTodayCash = useMemo(
     () => todayInvoices.filter(i => i.paymentMode === 'Cash').reduce((s, i) => s + i.grandTotal, 0),
     [todayInvoices],
   );
-  const todayCredit = useMemo(
+  const localTodayCredit = useMemo(
     () => todayInvoices.filter(i => i.paymentMode === 'Credit').reduce((s, i) => s + i.grandTotal, 0),
     [todayInvoices],
   );
 
   // ── Weekly rolling (last 7 days) ──────────────────────────────────
-  const weekRevenue = useMemo(() => {
+  const localWeekRevenue = useMemo(() => {
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - i);
@@ -199,7 +211,7 @@ export default function Dashboard() {
   }, [recent30d]);
 
   // ── Last 30 days sales chart data ─────────────────────────────────
-  const last30DaysSales = useMemo(() => {
+  const local30DaysSales = useMemo(() => {
     const days = Array.from({ length: 30 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (29 - i));
@@ -214,7 +226,7 @@ export default function Dashboard() {
   }, [recent30d]);
 
   // ── Top debtors ───────────────────────────────────────────────────
-  const topDebtors = useMemo(() => {
+  const localTopDebtors = useMemo(() => {
     return customers
       .filter(c => c.active)
       .map(c => ({ customer: c, outstanding: outstandingByCustomer[c.id] ?? 0 }))
@@ -224,7 +236,7 @@ export default function Dashboard() {
   }, [customers, outstandingByCustomer]);
 
   // ── Today's sales by SKU ──────────────────────────────────────────
-  const skuSalesList = useMemo(() => {
+  const localSkuSalesList = useMemo(() => {
     const todaySkuSales: Record<string, { name: string; qty: number; amount: number }> = {};
     for (const inv of todayWithItems) {
       if (inv.cancelled) continue;
@@ -241,7 +253,41 @@ export default function Dashboard() {
   }, [todayWithItems]);
 
   // ── Recent invoices (last 5) ──────────────────────────────────────
-  const recentInvoices = recentInvoicesList;
+  const localRecentInvoices = useMemo(
+    () => recentInvoicesList.map(inv => ({
+      id: inv.id,
+      invoiceNo: inv.invoiceNo,
+      invoiceDate: inv.invoiceDate,
+      customerName: inv.customerSnapshot.name,
+      grandTotal: inv.grandTotal,
+      paymentMode: inv.paymentMode,
+    })),
+    [recentInvoicesList],
+  );
+
+  // ── What the screen shows: the API's figures when it is in use ─────
+  const todayCount      = apiData ? apiData.today.invoiceCount : todayInvoices.length;
+  const todayRevenue    = apiData ? apiData.today.revenue      : localTodayRevenue;
+  const todayCash       = apiData ? apiData.today.cash         : localTodayCash;
+  const todayCredit     = apiData ? apiData.today.credit       : localTodayCredit;
+  const weekRevenue     = apiData ? apiData.last7Days.revenue  : localWeekRevenue;
+  const last30DaysSales = apiData ? apiData.dailySales         : local30DaysSales;
+  const recentInvoices  = apiData ? apiData.recentInvoices     : localRecentInvoices;
+  const topDebtors = useMemo(
+    () => apiData
+      ? apiData.topDebtors.map(d => ({
+          customer: { id: d.customerId, name: d.name, firmName: d.firmName, mobile: d.mobile },
+          outstanding: d.outstanding,
+        }))
+      : localTopDebtors,
+    [apiData, localTopDebtors],
+  );
+  const skuSalesList = useMemo(
+    () => apiData
+      ? apiData.todaySalesBySku.map(s => ({ name: `${s.product} – ${s.variant}`, qty: s.quantity, amount: s.amount }))
+      : localSkuSalesList,
+    [apiData, localSkuSalesList],
+  );
 
   return (
     <Layout
@@ -267,7 +313,7 @@ export default function Dashboard() {
         <KpiCard
           label="Today's Revenue"
           value={fmtINR(todayRevenue)}
-          sub={`${todayInvoices.length} order${todayInvoices.length !== 1 ? 's' : ''}`}
+          sub={`${todayCount} order${todayCount !== 1 ? 's' : ''}`}
           icon={<IndianRupee size={18} className="text-emerald-600" />}
           accent="bg-emerald-50"
           onClick={() => navigate('invoice-history')}
@@ -346,7 +392,7 @@ export default function Dashboard() {
                       onClick={() => navigate('invoice-view', { invoiceId: inv.id })}
                     >
                       <td className="px-5 py-2.5 font-mono text-xs text-indigo-600 font-semibold w-32">{inv.invoiceNo}</td>
-                      <td className="px-3 py-2.5 text-slate-600">{inv.customerSnapshot.name}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{inv.customerName}</td>
                       <td className="px-3 py-2.5 text-slate-400 text-xs">{inv.invoiceDate}</td>
                       <td className="px-3 py-2.5 font-semibold text-slate-800 text-right">{fmtINR(inv.grandTotal)}</td>
                       <td className="px-5 py-2.5 text-right">

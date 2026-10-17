@@ -8,6 +8,8 @@ import logoUrl from '../../assets/company-logo-v1.png';
 import type { Invoice } from '../../types';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
@@ -31,7 +33,7 @@ export default function InvoiceView() {
     if (!orgId || !selectedInvoiceId || proformaInvoice) return;
     let cancelled = false;
     setLoading(true);
-    db.getInvoiceById(orgId, selectedInvoiceId)
+    (API_ENABLED ? apiDb : db).getInvoiceById(orgId, selectedInvoiceId)
       .then(inv => { if (!cancelled) setFetchedInvoice(inv); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };

@@ -10,6 +10,8 @@ import { formatDate } from '../../utils/format';
 import { signOut } from '../../lib/db';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
@@ -49,7 +51,10 @@ export default function Sidebar() {
   useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
-    db.countInvoicesForDate(orgId, TODAY).then(count => {
+    const counting = API_ENABLED
+      ? apiDb.countInvoicesForDate(TODAY)
+      : db.countInvoicesForDate(orgId, TODAY);
+    counting.then(count => {
       if (!cancelled) setTodaySales(count);
     });
     return () => { cancelled = true; };

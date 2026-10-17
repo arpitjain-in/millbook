@@ -4,7 +4,8 @@ import { fmtINR } from '../../utils/format';
 
 interface DeletePasswordModalProps {
   invoiceNo: string;
-  onConfirm: () => void;
+  /** Called with the PIN that was entered. */
+  onConfirm: (pin: string) => void;
   onCancel: () => void;
   title?: string;
   description?: string;
@@ -54,7 +55,7 @@ export default function DeletePasswordModal({
       const entered = next.join('');
       if (entered === PASSWORD) {
         if (skipConfirmStep) {
-          onConfirm();
+          onConfirm(entered);
         } else {
           setStep('confirm');
         }
@@ -134,7 +135,7 @@ export default function DeletePasswordModal({
               Go Back
             </button>
             <button
-              onClick={onConfirm}
+              onClick={() => onConfirm(digits.join(''))}
               className="flex-1 py-2 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 transition-colors"
             >
               Confirm Cancel

@@ -12,6 +12,8 @@ import PaymentReceiptModal from './PaymentReceiptModal';
 import type { Customer, Invoice, PaymentReceipt } from '../../types';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 
 const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 
@@ -92,6 +94,21 @@ export default function CustomerLedgerV2() {
     if (!selectedCustomerId || !orgId) return;
     setLoading(true);
     setError(null);
+    if (API_ENABLED) {
+      // One GET /customers/{id}/ledger gives the customer and their invoices.
+      let cancelled = false;
+      setInvoicesLoading(true);
+      apiDb.loadCustomerWithInvoices(selectedCustomerId)
+        .then(found => {
+          if (cancelled) return;
+          setCustomer(found?.customer ?? null);
+          setCustomerInvoices(found?.invoices ?? []);
+          if (!found) setError('Customer not found.');
+        })
+        .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load customer'); })
+        .finally(() => { if (!cancelled) { setLoading(false); setInvoicesLoading(false); } });
+      return () => { cancelled = true; };
+    }
     db.loadCustomers(orgId)
       .then(({ customers }) => {
         const found = customers.find(c => c.id === selectedCustomerId) ?? null;
@@ -111,13 +128,13 @@ export default function CustomerLedgerV2() {
   const reloadPayments = useCallback(() => {
     if (!selectedCustomerId || !orgId) return Promise.resolve();
     setPaymentsLoading(true);
-    return db.loadPaymentReceiptsForCustomer(orgId, selectedCustomerId)
+    return (API_ENABLED ? apiDb : db).loadPaymentReceiptsForCustomer(orgId, selectedCustomerId)
       .then(p => setCustomerPayments(p))
       .finally(() => setPaymentsLoading(false));
   }, [selectedCustomerId, orgId]);
 
   useEffect(() => {
-    if (!selectedCustomerId || !orgId) return;
+    if (!selectedCustomerId || !orgId || API_ENABLED) return;
     let cancelled = false;
     setInvoicesLoading(true);
     db.loadInvoicesForCustomer(orgId, selectedCustomerId)

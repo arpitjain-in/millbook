@@ -6,6 +6,8 @@ import AddPaymentModal from '../common/AddPaymentModal';
 import DeletePasswordModal from '../Invoices/DeletePasswordModal';
 import * as db from '../../lib/db';
 import { FIXED_ORG_ID } from '../../lib/db';
+import { API_ENABLED } from '../../lib/api';
+import * as apiDb from '../../lib/db.api';
 import type { Customer } from '../../types';
 
 const PAGE_SIZE = 25;
@@ -34,7 +36,7 @@ export default function CustomerList() {
     setLoading(true);
     setError(null);
     try {
-      const { customers: data, totalCount: count } = await db.loadCustomersPaginated(
+      const { customers: data, totalCount: count } = await (API_ENABLED ? apiDb : db).loadCustomersPaginated(
         activeOrgId, pageNum, PAGE_SIZE, debouncedSearch, showInactive,
       );
       setCustomers(data);

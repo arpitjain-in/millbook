@@ -43,6 +43,9 @@ export default function AddPaymentModal({ customerId, customerName, onClose, rec
       // payment list straight from the DB on close, and closing early would
       // race that reload against the insert/update still in flight — the new
       // payment wouldn't show up until the page was refreshed.
+      // Payments still go through the store, which numbers the receipt from
+      // data that API mode loads only when it is first needed.
+      await useStore.getState().loadRemainingData();
       if (isEdit) {
         await updatePaymentReceipt(receipt.id, { date, amount: amt, mode, referenceNo: refNo || undefined, notes: notes || undefined });
       } else {

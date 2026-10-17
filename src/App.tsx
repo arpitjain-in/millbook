@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { useStore } from './store/useStore';
 import { supabase } from './lib/supabase';
+import { API_ENABLED } from './lib/api';
 import { useIdleLogout } from './hooks/useIdleLogout';
 import AuthPage from './components/Auth/AuthPage';
 import DemoBanner from './components/common/DemoBanner';
@@ -32,6 +33,12 @@ const ExpensePage      = lazy(() => import('./components/Expenses/ExpensePage'))
 const SalaryListPage   = lazy(() => import('./components/Salary/SalaryListPage'));
 const SalaryDetailPage = lazy(() => import('./components/Salary/SalaryDetailPage'));
 
+// Screens that read through the REST API and need nothing from the store's
+// Supabase-loaded data ('setup' only writes the business profile).
+const API_PAGES = new Set<string>([
+  'setup', 'dashboard', 'invoice-history', 'invoice-view', 'customer-list', 'customer-ledger-v2',
+]);
+
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -42,6 +49,13 @@ function PageLoader() {
 
 export default function App() {
   const { currentPage, businessProfile, isInitialized, initError, initializeApp, dialog, closeDialog } = useStore();
+  const fullDataLoaded = useStore(s => s.fullDataLoaded);
+  const loadRemainingData = useStore(s => s.loadRemainingData);
+  // With the REST API, startup loads only what the Dashboard needs; the data
+  // the unmigrated screens read from the store is loaded on the first visit
+  // to one of them.
+  const needsFullData = API_ENABLED && isInitialized && !initError && !fullDataLoaded
+    && !API_PAGES.has(currentPage);
   const [session, setSession] = useState<Session | null | 'loading'>(
     DEMO_MODE ? ({} as Session) : 'loading',
   );
@@ -73,6 +87,11 @@ export default function App() {
   }, []);
 
   useIdleLogout(!DEMO_MODE && !!session && session !== 'loading');
+
+  useEffect(() => {
+    if (needsFullData) loadRemainingData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsFullData]);
 
   useEffect(() => {
     if (!DEMO_MODE && session && session !== 'loading' && !initCalledRef.current) {
@@ -138,6 +157,8 @@ export default function App() {
       </>
     );
   }
+
+  if (needsFullData) return <PageLoader />;
 
   const pageContent = () => {
     switch (currentPage) {
