@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, Phone, MapPin, Building2, PlusCircle, Loader2, AlertCircle,
+  ArrowLeft, Phone, MapPin, PlusCircle, Loader2, AlertCircle,
   Pencil, Printer, Receipt, X,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
@@ -9,6 +9,7 @@ import Layout from '../Layout/Layout';
 import AddPaymentModal from '../common/AddPaymentModal';
 import DeletePasswordModal from '../Invoices/DeletePasswordModal';
 import PaymentReceiptModal from './PaymentReceiptModal';
+import { buildStatementCustomerHtml } from '../../utils/invoice';
 import type { Customer, Invoice, PaymentReceipt } from '../../types';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
@@ -278,7 +279,7 @@ export default function CustomerLedgerV2() {
       else if (row.kind === 'invoice') desc = `Invoice <span style="font-family:monospace;">${row.invoiceNo}</span>`;
       else {
         const label = NON_CASH_MODES.has(row.mode) ? row.mode : `Payment Received · ${row.mode}`;
-        desc = `<span style="color:#15803d;font-weight:600;">${label}${row.refNo ? ` (${row.refNo})` : ''}${row.notes ? ` · ${row.notes}` : ''}</span>`;
+        desc = `<span style="color:#15803d;font-weight:600;">${label} <span style="font-family:monospace;">${row.receiptId}</span>${row.refNo ? ` (${row.refNo})` : ''}${row.notes ? ` · ${row.notes}` : ''}</span>`;
       }
       const c = row.balance > 0 ? '#92400e' : row.balance < 0 ? '#15803d' : '#6b7280';
       const suffix = row.balance > 0 ? ' Dr' : row.balance < 0 ? ' Cr' : ' Nil';
@@ -316,9 +317,7 @@ export default function CustomerLedgerV2() {
       <div class="sub">${rangeLabel}</div>
       <hr class="divider"/>
       <div class="customer-box">
-        <div style="font-weight:700;font-size:14px;">${customer.name}</div>
-        <div style="color:#555;font-size:12px;">Ph: ${customer.mobile}</div>
-        <div style="color:#555;font-size:12px;">${customer.address1}, ${customer.city} – ${customer.state}</div>
+        ${buildStatementCustomerHtml(customer)}
       </div>
       <table>
         <thead><tr><th>Date</th><th>Description</th><th>Debit (Dr)</th><th>Credit (Cr)</th><th>Balance</th></tr></thead>
@@ -396,22 +395,22 @@ export default function CustomerLedgerV2() {
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div className="flex gap-4">
             <div className="w-14 h-14 bg-indigo-100 rounded-xl flex items-center justify-center text-indigo-600 font-bold text-xl">
-              {customer.name[0].toUpperCase()}
+              {(customer.firmName || customer.name)[0].toUpperCase()}
             </div>
             <div>
-              <div className="text-lg font-bold text-gray-800">{customer.name}</div>
+              <div className="text-lg font-bold text-gray-800">{customer.firmName || customer.name}</div>
               {customer.firmName && (
-                <div className="flex items-center gap-1 text-sm text-gray-500 mt-0.5">
-                  <Building2 size={13} /> {customer.firmName}
-                </div>
+                <div className="text-sm text-gray-600 mt-1">{customer.name}</div>
               )}
-              <div className="flex items-center gap-1 text-sm text-gray-500 mt-0.5">
+              <div className="flex items-center gap-1 text-sm text-gray-500 mt-1">
                 <Phone size={13} /> {customer.mobile}
-                {customer.alternateMobile && ` / ${customer.alternateMobile}`}
               </div>
-              <div className="flex items-center gap-1 text-sm text-gray-500 mt-0.5">
-                <MapPin size={13} /> {customer.address1}, {customer.city} – {customer.state}
+              <div className="flex items-center gap-1 text-sm text-gray-500 mt-1">
+                <MapPin size={13} />
+                {customer.address1}{customer.address2 ? `, ${customer.address2}` : ''}, {customer.city}, {customer.state}{customer.pinCode ? ` – ${customer.pinCode}` : ''}
               </div>
+              {customer.gstin && <div className="text-sm text-gray-500 mt-1">GSTIN: {customer.gstin}</div>}
+              <div className="text-sm text-gray-500 mt-1">{customer.id}</div>
             </div>
           </div>
           <div className="text-right">
@@ -589,6 +588,7 @@ export default function CustomerLedgerV2() {
                     {row.kind === 'payment' && (
                       <span className="text-green-700 font-medium">
                         {NON_CASH_MODES.has(row.mode) ? row.mode : `Payment Received · ${row.mode}`}
+                        <span className="text-xs text-gray-500 font-mono ml-1">{row.receiptId}</span>
                         {row.refNo && <span className="text-xs text-gray-400 ml-1">({row.refNo})</span>}
                         {row.notes && <span className="text-xs text-gray-400 ml-1">· {row.notes}</span>}
                       </span>

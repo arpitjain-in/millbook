@@ -216,12 +216,15 @@ export default function InvoiceView() {
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <div className="text-xs text-gray-400 font-medium uppercase mb-2">Bill To</div>
-                <div className="font-bold text-gray-800">{ci.name}</div>
-                {ci.firmName && <div className="text-gray-600">{ci.firmName}</div>}
-                <div className="text-gray-500">{ci.address1}</div>
-                <div className="text-gray-500">{ci.city} – {ci.state}</div>
-                <div className="text-gray-500">{ci.mobile}</div>
-                {ci.gstin && <div className="text-gray-500">GSTIN: {ci.gstin}</div>}
+                <div className="space-y-0.5">
+                  <div className="font-bold text-gray-800">{ci.firmName || ci.name}</div>
+                  {ci.firmName && <div className="text-gray-600">{ci.name}</div>}
+                  <div className="text-gray-500">{ci.address1}{ci.address2 ? `, ${ci.address2}` : ''}</div>
+                  <div className="text-gray-500">{ci.city} – {ci.state}{ci.pinCode ? ` – ${ci.pinCode}` : ''}</div>
+                  <div className="text-gray-500">{ci.mobile}</div>
+                  {ci.gstin && <div className="text-gray-500">GSTIN: {ci.gstin}</div>}
+                  <div className="text-gray-500">{ci.id}</div>
+                </div>
               </div>
               <div className="text-right">
                 <div className="text-xs text-gray-400 font-medium uppercase mb-2">Invoice Details</div>

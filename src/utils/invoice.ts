@@ -1,4 +1,4 @@
-import { Invoice } from '../types';
+import { Customer, Invoice } from '../types';
 import { BusinessProfile } from '../types';
 import qrcode from 'qrcode-generator';
 
@@ -38,6 +38,31 @@ function abbrevState(state: string): string {
   return STATE_ABBR[state.toLowerCase()] ?? state;
 }
 
+/** Split text into lines of at most n chars, breaking on spaces where possible */
+function wrap(s: string, n: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const word of s.trim().split(/\s+/)) {
+    let w = word;
+    if (cur && cur.length + 1 + w.length > n) {
+      out.push(cur);
+      cur = '';
+    }
+    while (w.length > n) {
+      out.push(w.slice(0, n));
+      w = w.slice(n);
+    }
+    cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Labelled thermal field; long values continue on extra right-aligned lines */
+function field(label: string, value: string): string[] {
+  return wrap(value, W - label.length - 1).map((chunk, i) => lr(i === 0 ? label : '', chunk));
+}
+
 export function buildThermalText(invoice: Invoice, bp: BusinessProfile): string {
   const lines: string[] = [];
   const c = invoice.customerSnapshot;
@@ -60,11 +85,14 @@ export function buildThermalText(invoice: Invoice, bp: BusinessProfile): string 
   lines.push(lr(`DATE       : ${invoice.invoiceDate}`, `TIME: ${invoice.invoiceTime}`));
   lines.push(DLINE);
 
-  lines.push(lr('CUSTOMER   :', trunc(c.name, 24)));
-  if (c.firmName) lines.push(lr('FIRM       :', trunc(c.firmName, 24)));
-  lines.push(lr('ADDRESS    :', trunc(`${c.city}, ${abbrevState(c.state)}`, 24)));
-  lines.push(lr('MOBILE     :', c.mobile));
-  if (c.gstin) lines.push(lr('GSTIN      :', c.gstin));
+  const address = [c.address1, c.address2, c.city, abbrevState(c.state)].filter(Boolean).join(', ')
+    + (c.pinCode ? ` - ${c.pinCode}` : '');
+  if (c.firmName) lines.push(...field('FIRM       :', c.firmName));
+  lines.push(...field('CUSTOMER   :', c.name));
+  lines.push(...field('CUST ID    :', c.id));
+  lines.push(...field('ADDRESS    :', address));
+  lines.push(...field('MOBILE     :', c.mobile));
+  if (c.gstin) lines.push(...field('GSTIN      :', c.gstin));
   lines.push(DLINE);
 
   lines.push(centre('I T E M S'));
@@ -166,6 +194,26 @@ export function buildCustomerCopyText(invoice: Invoice, bp: BusinessProfile): st
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Customer block on the printed ledger statement — same details as the invoices */
+export function buildStatementCustomerHtml(c: Customer): string {
+  const line = (text: string) => `<div style="color:#555;font-size:12px;line-height:1.4;margin-top:1px;">${text}</div>`;
+  const left = [
+    `<div style="font-weight:700;font-size:14px;">${esc(c.firmName || c.name)}</div>`,
+    c.firmName ? `<div style="font-size:12px;line-height:1.4;margin-top:1px;">${esc(c.name)}</div>` : '',
+    line(`${esc(c.address1)}${c.address2 ? ', ' + esc(c.address2) : ''}`),
+    line(`${esc(c.city)}, ${esc(c.state)}${c.pinCode ? ' – ' + esc(c.pinCode) : ''}`),
+    line(`Mobile: ${esc(c.mobile)}`),
+  ].join('');
+  const right = [
+    c.gstin ? line(`GSTIN: ${esc(c.gstin)}`) : '',
+    line(`Customer ID: ${esc(c.id)}`),
+  ].join('');
+  return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
+    <div>${left}</div>
+    <div style="text-align:right;white-space:nowrap;">${right}</div>
+  </div>`;
 }
 
 /** Inline SVG "Scan & Pay" UPI QR code, or '' if no UPI ID is configured */
@@ -301,13 +349,18 @@ export function buildA4HalfHtml(invoice: Invoice, bp: BusinessProfile, logoUrl?:
   <!-- Customer strip -->
   <div class="cust-strip">
     <div>
-      <div class="cust-name">${esc(c.name)}${c.firmName ? ' &ndash; ' + esc(c.firmName) : ''}</div>
+      <div class="cust-name">${esc(c.firmName || c.name)}${c.firmName ? `<span class="cust-contact"> &ndash; ${esc(c.name)}</span>` : ''}</div>
       <div class="cust-detail">
-        ${esc(c.address1)}, ${esc(c.city)}, ${esc(c.state)}${c.pinCode ? ' &ndash; ' + esc(c.pinCode) : ''}&emsp;
+        ${esc(c.address1)}${c.address2 ? ', ' + esc(c.address2) : ''}, ${esc(c.city)}, ${esc(c.state)}${c.pinCode ? ' &ndash; ' + esc(c.pinCode) : ''}
+      </div>
+      <div class="cust-detail">
         Mob: ${esc(c.mobile)}${c.gstin ? '&emsp;GSTIN: ' + esc(c.gstin) : ''}
       </div>
     </div>
-    <div style="padding-top:2px">${gstTypeTag}</div>
+    <div style="padding-top:2px; text-align:right">
+      ${gstTypeTag}
+      <div class="cust-detail">${esc(c.id)}</div>
+    </div>
   </div>
   <!-- Items table -->
   <table class="itbl">
@@ -449,11 +502,12 @@ export function buildA4HalfHtml(invoice: Invoice, bp: BusinessProfile, logoUrl?:
     border: 1px solid #a8b3c9;
     border-left: 3px solid #1a3a6b;
     border-radius: 3px;
-    padding: 3px 7px 3px 6px;
+    padding: 4px 7px 4px 6px;
     flex-shrink: 0;
   }
-  .cust-name { font-size: 10pt; font-weight: 700; line-height: 1.25; }
-  .cust-detail { font-size: 7.5pt; color: #000; line-height: 1.3; margin-top: 1px; }
+  .cust-name { font-size: 10pt; font-weight: 700; line-height: 1.3; }
+  .cust-contact { font-size: 8.5pt; font-weight: 500; }
+  .cust-detail { font-size: 7.5pt; color: #000; line-height: 1.35; margin-top: 1px; }
   .tag { display: inline-block; font-size: 7pt; font-weight: 700; padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
   .intra { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
   .inter { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
@@ -730,8 +784,8 @@ export function buildA4Html(invoice: Invoice, bp: BusinessProfile, copyLabel?: s
     padding-bottom: 3px;
     margin-bottom: 5px;
   }
-  .party-name { font-size: 10.5pt; font-weight: 700; }
-  .party-firm { font-size: 9pt; color: #000; margin-top: 1px; }
+  .party-name { font-size: 10.5pt; font-weight: 700; line-height: 1.3; }
+  .party-firm { font-size: 9pt; color: #000; line-height: 1.3; margin-top: 2px; }
   .party-detail { font-size: 9pt; color: #000; line-height: 1.6; margin-top: 2px; }
   .gstin-tag {
     display: inline-block;
@@ -959,15 +1013,14 @@ ${cancelledBanner}
 <div class="party-section">
   <div class="party-box">
     <div class="party-box-title">Bill To</div>
-    <div class="party-name">${esc(c.name)}</div>
-    ${c.firmName ? `<div class="party-firm">${esc(c.firmName)}</div>` : ''}
+    <div class="party-name">${esc(c.firmName || c.name)}</div>
+    ${c.firmName ? `<div class="party-firm">${esc(c.name)}</div>` : ''}
     <div class="party-detail">
       ${esc(c.address1)}${c.address2 ? ', ' + esc(c.address2) : ''}<br/>
       ${esc(c.city)}, ${esc(c.state)}${c.pinCode ? ' – ' + esc(c.pinCode) : ''}<br/>
       Mobile: ${esc(c.mobile)}
     </div>
     ${c.gstin ? `<div class="gstin-tag">GSTIN: ${esc(c.gstin)}</div>` : ''}
-    ${c.fssai ? `<div class="gstin-tag" style="margin-left:4px">FSSAI: ${esc(c.fssai)}</div>` : ''}
   </div>
   <div class="party-box" style="flex: 0 0 200px; text-align: right;">
     <div class="party-box-title">GST Type</div>
@@ -977,7 +1030,7 @@ ${cancelledBanner}
       </span>
     </div>
     <div class="party-detail" style="margin-top: 10px; color: #000;">
-      Customer Type: ${esc(c.customerType)}
+      Customer ID: ${esc(c.id)}
     </div>
   </div>
 </div>

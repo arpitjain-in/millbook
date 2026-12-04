@@ -50,7 +50,10 @@ export default function PaymentReceiptModal({ customer, businessProfile, payment
 
   const totalReceived = payments.reduce((s, p) => s + p.amount, 0);
   const closingBalance = payments.length > 0 ? payments[payments.length - 1].balanceAfter : openingBalance;
-  const fileName = `Receipt-${customer.id}-${fileSafeDate()}.png`;
+  // Each payment owns its REC-#### number; a combined receipt has no number of
+  // its own, so the rows below identify which payment is which.
+  const singleReceiptNo = payments.length === 1 ? payments[0].id : null;
+  const fileName = `Receipt-${singleReceiptNo ?? customer.id}-${fileSafeDate()}.png`;
 
   const renderCanvas = async () => {
     if (!cardRef.current) throw new Error('Receipt not ready yet');
@@ -163,6 +166,9 @@ export default function PaymentReceiptModal({ customer, businessProfile, payment
             <div style={{ color: '#15803d', fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>
               PAYMENT RECEIPT
             </div>
+            {singleReceiptNo && (
+              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4 }}>Receipt No: {singleReceiptNo}</div>
+            )}
             <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>{new Date().toLocaleString('en-IN')}</div>
           </div>
 
@@ -174,13 +180,16 @@ export default function PaymentReceiptModal({ customer, businessProfile, payment
 
           {/* ── Payments — flex "table" so column widths are fixed, not auto-measured ── */}
           <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', color: '#6b7280', fontSize: 12, fontWeight: 600, paddingBottom: 4, marginBottom: 2 }}>
-            <div style={{ width: COL.date }}>Date</div>
+            <div style={{ width: COL.date }}>Date / No.</div>
             <div style={{ width: COL.mode }}>Mode</div>
             <div style={{ width: COL.amount, textAlign: 'right' }}>Amount</div>
           </div>
           {payments.map(p => (
             <div key={p.id} style={{ display: 'flex', borderBottom: '1px solid #f3f4f6', fontSize: 12, padding: '6px 0', alignItems: 'flex-start' }}>
-              <div style={{ width: COL.date, whiteSpace: 'nowrap' }}>{p.date}</div>
+              <div style={{ width: COL.date, whiteSpace: 'nowrap' }}>
+                <div>{p.date}</div>
+                <div style={{ color: '#6b7280', fontSize: 11, marginTop: 1 }}>{p.id}</div>
+              </div>
               <div style={{ width: COL.mode, paddingRight: 6 }}>
                 <div>{p.mode}</div>
                 {p.referenceNo && <div style={{ color: '#9ca3af', fontSize: 11, marginTop: 1 }}>{p.referenceNo}</div>}
