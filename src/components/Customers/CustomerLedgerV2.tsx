@@ -270,6 +270,7 @@ export default function CustomerLedgerV2() {
           <div style="font-size:18px;font-weight:700;">${biz.name}</div>
           ${biz.address1 ? `<div style="font-size:12px;color:#555;">${biz.address1}${biz.address2 ? ', ' + biz.address2 : ''}, ${biz.city} – ${biz.state}</div>` : ''}
           ${biz.mobile ? `<div style="font-size:12px;color:#555;">Ph: ${biz.mobile}</div>` : ''}
+          ${biz.gstin || biz.udyam ? `<div style="font-size:12px;color:#555;">${[biz.gstin ? `GSTIN: <b>${biz.gstin}</b>` : '', biz.udyam ? `UDYAM: <b>${biz.udyam}</b>` : ''].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>` : ''}
         </div>`
       : '';
 

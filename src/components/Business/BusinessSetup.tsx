@@ -6,7 +6,7 @@ import { INDIAN_STATES } from '../../data/products';
 
 const EMPTY: BusinessProfile = {
   name: '', address1: '', address2: '', city: '', state: '',
-  pinCode: '', gstin: '', fssai: '', mobile: '',
+  pinCode: '', gstin: '', fssai: '', udyam: '', mobile: '',
   email: '', tagline: '', bankName: '', accountNo: '', ifscCode: '', upiId: '',
   gstEnabled: false,
 };
@@ -112,6 +112,7 @@ export default function BusinessSetup() {
             <div className="grid grid-cols-2 gap-4">
               <Field label="GSTIN" field="gstin" required placeholder="27ABCDE1234F1Z5" hint="15-character GST Identification Number" form={form} errors={errors} onChange={set} />
               <Field label="FSSAI Number" field="fssai" required placeholder="14-digit FSSAI license" form={form} errors={errors} onChange={set} />
+              <div className="col-span-2"><Field label="UDYAM Registration Number" field="udyam" placeholder="UDYAM-XX-00-0000000" hint="MSME Udyam Registration Number (optional)" form={form} errors={errors} onChange={set} /></div>
               <div className="col-span-2 flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
                 <div>
                   <div className="text-sm font-medium text-gray-700">Enable GST on Invoices</div>

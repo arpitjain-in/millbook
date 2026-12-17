@@ -8,6 +8,7 @@ export interface BusinessProfile {
   pinCode: string;
   gstin: string;
   fssai: string;
+  udyam?: string;
   mobile: string;
   email?: string;
   tagline?: string;

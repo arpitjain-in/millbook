@@ -49,6 +49,7 @@ const SEED_BUSINESS: BusinessProfile = {
   pinCode: '302001',
   gstin: '08AAAAA0000A1Z5',
   fssai: '12345678901234',
+  udyam: 'UDYAM-RJ-17-0000001',
   mobile: '9999999999',
   email: 'demo@shikharji.com',
   tagline: 'DEMO MODE – changes are not saved to production',

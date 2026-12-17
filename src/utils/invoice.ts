@@ -72,6 +72,7 @@ export function buildThermalText(invoice: Invoice, bp: BusinessProfile): string 
   lines.push(centre(trunc(bp.address1, W - 2)));
   lines.push(centre(`${bp.city} - ${bp.pinCode}`));
   lines.push(centre(`GSTIN: ${bp.gstin}`));
+  if (bp.udyam) lines.push(centre(`UDYAM: ${bp.udyam}`));
   lines.push(centre(`Ph: ${bp.mobile}`));
   lines.push(DLINE);
 
@@ -331,7 +332,7 @@ export function buildA4HalfHtml(invoice: Invoice, bp: BusinessProfile, logoUrl?:
         <div class="biz-name">${bizNameHtml(bp.name)}</div>
         <div class="biz-meta">
           <div class="biz-address">${esc(bp.address1)}, ${esc(bp.city)} &ndash; ${esc(bp.pinCode)}</div>
-          <div class="biz-reg">GSTIN: <b>${esc(bp.gstin)}</b>&emsp;FSSAI: <b>${esc(bp.fssai)}</b>&emsp;Ph: ${esc(bp.mobile)}</div>
+          <div class="biz-reg">GSTIN: <b>${esc(bp.gstin)}</b>&emsp;FSSAI: <b>${esc(bp.fssai)}</b>${bp.udyam ? '&emsp;UDYAM: <b>' + esc(bp.udyam) + '</b>' : ''}&emsp;Ph: ${esc(bp.mobile)}</div>
         </div>
       </div>
     </div>
@@ -990,7 +991,7 @@ ${copyBanner}
     <div class="biz-meta">
       ${esc(bp.address1)}${bp.address2 ? ', ' + esc(bp.address2) : ''}<br/>
       ${esc(bp.city)}, ${esc(bp.state)} – ${esc(bp.pinCode)}<br/>
-      GSTIN: ${esc(bp.gstin)} &nbsp;|&nbsp; FSSAI: ${esc(bp.fssai)}<br/>
+      GSTIN: ${esc(bp.gstin)} &nbsp;|&nbsp; FSSAI: ${esc(bp.fssai)}${bp.udyam ? ' &nbsp;|&nbsp; UDYAM: ' + esc(bp.udyam) : ''}<br/>
       Mobile: ${esc(bp.mobile)}${bp.email ? ' &nbsp;|&nbsp; ' + esc(bp.email) : ''}
     </div>
     </div>
