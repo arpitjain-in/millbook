@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Printer, Copy, Loader2 } from 'lucide-react';
+import { ArrowLeft, Printer, Copy, Loader2, Truck } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { fmtINR } from '../../utils/format';
 import { buildThermalText, buildCustomerCopyText, buildA4Html, buildA4HalfHtml } from '../../utils/invoice';
 import Layout from '../Layout/Layout';
+import EwayBillModal from './EwayBillModal';
 import logoUrl from '../../assets/company-logo-v1.png';
 import type { Invoice } from '../../types';
 import * as realDb from '../../lib/db';
@@ -14,6 +15,7 @@ const db = import.meta.env.VITE_DEMO_MODE === 'true' ? demoDb : realDb;
 export default function InvoiceView() {
   const { selectedInvoiceId, orgId, proformaInvoices, businessProfile, navigate, showDialog } = useStore();
   const preRef = useRef<HTMLPreElement>(null);
+  const [ewbOpen, setEwbOpen] = useState(false);
 
   const proformaInvoice = useMemo(
     () => proformaInvoices.find(inv => inv.id === selectedInvoiceId),
@@ -205,6 +207,14 @@ export default function InvoiceView() {
           >
             <Printer size={14} /> A4 Half (2-up)
           </button>
+          {invoice.docType !== 'proforma' && !invoice.cancelled && (
+            <button
+              onClick={() => setEwbOpen(true)}
+              className="flex items-center gap-2 bg-orange-600 hover:bg-orange-700 text-white px-4 py-1.5 rounded-lg text-sm font-medium"
+            >
+              <Truck size={14} /> E-Way Bill JSON
+            </button>
+          )}
         </div>
       }
     >
@@ -393,6 +403,9 @@ export default function InvoiceView() {
           </div>
         </div>
       </div>
+      {ewbOpen && (
+        <EwayBillModal open onClose={() => setEwbOpen(false)} invoice={invoice} businessProfile={businessProfile} />
+      )}
     </Layout>
   );
 }
