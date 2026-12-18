@@ -3,6 +3,8 @@ import { ArrowLeft, Save, Loader2, AlertCircle } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Customer, CustomerType, PaymentTerms } from '../../types';
 import { INDIAN_STATES } from '../../data/products';
+import GstinVerify from '../common/GstinVerify';
+import { checkGstin, stateNameForCode, normaliseGstin } from '../../utils/gstin';
 import Layout from '../Layout/Layout';
 
 type FormData = Omit<Customer, 'id' | 'createdOn' | 'active'>;
@@ -98,6 +100,9 @@ export default function CustomerForm() {
     if (!form.address1.trim()) errs.address1 = 'Required';
     if (!form.city.trim())     errs.city     = 'Required';
     if (!form.state)           errs.state    = 'Required';
+    const g = checkGstin(form.gstin, form.state);
+    if (g.status === 'invalid') errs.gstin = 'Invalid GSTIN — see the problems below the field';
+    else if (g.stateMismatch)   errs.state = g.stateMismatch;
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -118,7 +123,7 @@ export default function CustomerForm() {
           alternateMobile: form.alternateMobile?.trim() || undefined,
           address2: form.address2?.trim() || undefined,
           pinCode: form.pinCode?.trim() || undefined,
-          gstin: form.gstin?.trim() || undefined,
+          gstin: normaliseGstin(form.gstin) || undefined,
           fssai: form.fssai?.trim() || undefined,
           notes: form.notes?.trim() || undefined,
         });
@@ -202,8 +207,21 @@ export default function CustomerForm() {
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
             <h3 className="font-semibold text-gray-700 mb-4">Tax & Legal</h3>
             <div className="grid grid-cols-2 gap-4">
-              <F label="GSTIN" k="gstin" placeholder="15-char GSTIN (if B2B)" form={form} errors={errors} onChange={setField} />
+              <div>
+                <F label="GSTIN" k="gstin" placeholder="15-char GSTIN (if B2B)" form={form} errors={errors}
+                  onChange={k => e => {
+                    const v = e.target.value.toUpperCase();
+                    // Fill the state from the GSTIN when none is chosen yet.
+                    const st = normaliseGstin(v).length >= 2 ? stateNameForCode(Number(normaliseGstin(v).slice(0, 2))) : undefined;
+                    setForm(prev => ({ ...prev, [k]: v, ...(st && !prev.state ? { state: st } : {}) }));
+                  }} />
+              </div>
               <F label="FSSAI Number" k="fssai" placeholder="If food business" form={form} errors={errors} onChange={setField} />
+              {form.gstin && (
+                <div className="col-span-2 -mt-3">
+                  <GstinVerify gstin={form.gstin} state={form.state} onUseState={st => setForm(p => ({ ...p, state: st }))} />
+                </div>
+              )}
             </div>
           </div>
 

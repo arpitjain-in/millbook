@@ -11,6 +11,7 @@ import {
   type PurchaseDraft,
 } from '../../utils/purchase';
 import type { PurchaseBill } from '../../types';
+import GstinVerify from '../common/GstinVerify';
 import * as realDb from '../../lib/db';
 import * as demoDb from '../../lib/db.demo';
 
@@ -243,8 +244,13 @@ export default function PurchasesPage() {
               </div>
               <div>
                 <label className={label}>Supplier GSTIN</label>
-                <input value={form.supplierGstin} onChange={e => onGstin(e.target.value)} maxLength={15} placeholder="Blank if unregistered" className={`${input} font-mono uppercase`} />
+                <input value={form.supplierGstin} onChange={e => onGstin(e.target.value)} maxLength={15} placeholder="Blank if unregistered" className={`${input} font-mono uppercase placeholder:normal-case placeholder:font-sans`} />
               </div>
+              {form.supplierGstin && (
+                <div className="col-span-3 -mt-1">
+                  <GstinVerify gstin={form.supplierGstin} state={form.supplierState} onUseState={st => setF({ supplierState: st })} />
+                </div>
+              )}
               <div>
                 <label className={label}>Supplier State *</label>
                 <select value={form.supplierState} onChange={e => setF({ supplierState: e.target.value })} className={input}>

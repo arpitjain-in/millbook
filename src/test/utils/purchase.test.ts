@@ -9,7 +9,7 @@ const BP: BusinessProfile = {
 };
 
 const draft = (over: Partial<PurchaseDraft> = {}): PurchaseDraft => ({
-  id: 'p1', supplierName: 'Sharma Packaging', supplierGstin: '08CCCCC2222C1Z5', supplierState: 'Rajasthan',
+  id: 'p1', supplierName: 'Sharma Packaging', supplierGstin: '08CCCCC2222C1Z8', supplierState: 'Rajasthan',
   billNo: 'SP/101', billDate: '05/12/2026', itcEligible: true,
   items: [
     { description: 'PP bags 26 kg', hsnCode: '6305', quantity: 1000, unit: 'NOS', taxableValue: 8000, gstRate: 5 },
@@ -28,14 +28,14 @@ describe('purchase bills', () => {
     expect(b).toMatchObject({ taxableTotal: 9000.5, cgstTotal: 290.05, sgstTotal: 290.04, igstTotal: 0, totalAmount: 9831, roundOff: 0.41 });
     expect(validatePurchaseBill(b)).toEqual([]);
 
-    const inter = computePurchaseBill(draft({ supplierGstin: '27CCCCC2222C1Z5', supplierState: 'Maharashtra' }), BP.state);
+    const inter = computePurchaseBill(draft({ supplierGstin: '27CCCCC2222C1Z8', supplierState: 'Maharashtra' }), BP.state);
     expect(inter).toMatchObject({ isInterState: true, cgstTotal: 0, sgstTotal: 0, igstTotal: 580.09 });
   });
 
   it('reads the state from a GSTIN and checks it', () => {
-    expect(stateFromGstin('27CCCCC2222C1Z5')).toBe('Maharashtra');
-    const b = computePurchaseBill(draft({ supplierGstin: '27CCCCC2222C1Z5' }), BP.state);
-    expect(validatePurchaseBill(b).join(' ')).toMatch(/from Maharashtra/);
+    expect(stateFromGstin('27CCCCC2222C1Z8')).toBe('Maharashtra');
+    const b = computePurchaseBill(draft({ supplierGstin: '27CCCCC2222C1Z8' }), BP.state);
+    expect(validatePurchaseBill(b).join(' ')).toMatch(/registered in Maharashtra/);
   });
 
   it('needs a GSTIN to claim ITC', () => {

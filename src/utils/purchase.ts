@@ -1,7 +1,8 @@
 /** Purchase bill calculations: GST split, totals and checks. */
 import type { PurchaseBill, PurchaseItem } from '../types';
 import { GST_STATE_CODES } from './ewaybill';
-import { cleanGstin, gstinFormatOk } from './gstReturn';
+import { cleanGstin } from './gstReturn';
+import { checkGstin } from './gstin';
 
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -73,10 +74,10 @@ export function validatePurchaseBill(b: PurchaseBill): string[] {
   if (!b.billNo) errs.push('Enter the bill number.');
   if (!/^\d{2}\/\d{2}\/\d{4}$/.test(b.billDate)) errs.push('Enter the bill date.');
   if (!b.supplierState) errs.push('Select the supplier state.');
-  if (b.supplierGstin && !gstinFormatOk(b.supplierGstin)) errs.push('Supplier GSTIN is not in the right format (15 characters, e.g. 08ABCDE1234F1Z5).');
-  if (b.supplierGstin && gstinFormatOk(b.supplierGstin)) {
-    const st = stateFromGstin(b.supplierGstin);
-    if (st && st.toLowerCase() !== b.supplierState.toLowerCase()) errs.push(`Supplier GSTIN is from ${st}, but the state selected is ${b.supplierState}.`);
+  if (b.supplierGstin) {
+    const g = checkGstin(b.supplierGstin, b.supplierState);
+    if (g.status === 'invalid') errs.push(`Supplier GSTIN: ${g.problems.join(' ')}`);
+    else if (g.stateMismatch) errs.push(g.stateMismatch);
   }
   if (b.items.length === 0) errs.push('Add at least one item.');
   b.items.forEach((i, n) => {
