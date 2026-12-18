@@ -168,6 +168,40 @@ export interface Invoice {
   docType?: 'proforma';   // absent/undefined = regular tax invoice
 }
 
+// ─── Purchase Bills ───────────────────────────────────────────────────────
+// A bill from a supplier. Its GST is input tax credit in GSTR-3B Table 4.
+export interface PurchaseItem {
+  description: string;
+  hsnCode: string;
+  quantity: number;
+  unit: string;          // 'KGS' | 'NOS' | 'BAG' ...
+  taxableValue: number;  // ₹ before GST
+  gstRate: number;       // 0, 5, 12, 18, 28
+  cgst: number;
+  sgst: number;
+  igst: number;
+}
+
+export interface PurchaseBill {
+  id: string;
+  supplierName: string;
+  supplierGstin?: string;
+  supplierState: string;
+  billNo: string;
+  billDate: string;      // DD/MM/YYYY
+  isInterState: boolean;
+  items: PurchaseItem[];
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  otherCharges: number;  // freight etc. without GST
+  roundOff: number;
+  totalAmount: number;
+  itcEligible: boolean;  // false = blocked credit (e.g. food, personal use)
+  notes?: string;
+}
+
 // ─── Payment Receipts ─────────────────────────────────────────────────────
 export type PaymentMode = 'Cash' | 'Bank Transfer' | 'UPI' | 'Cheque' | 'Return Credit' | 'Exchange of Wheat';
 
@@ -295,6 +329,8 @@ export type AppPage =
   | 'production-entry'
   | 'price-list'
   | 'reports'
+  | 'gst-returns'
+  | 'purchases'
   | 'expense'
   | 'salary-list'
   | 'salary-detail'

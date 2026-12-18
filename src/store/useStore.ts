@@ -151,7 +151,9 @@ interface AppState {
   clearProforma(): void;
 
   // Invoice
-  generateInvoice(saleDate?: string): Invoice | null;
+  // `stay: true` keeps the user on the New Order page (its final step shows
+  // print options) instead of jumping to the invoice view.
+  generateInvoice(saleDate?: string, opts?: { stay?: boolean }): Invoice | null;
   // Takes the full invoice (not just an id) — `invoices` isn't eagerly
   // loaded with full org history any more, so the caller (which always
   // already has the invoice object on screen) passes it directly instead
@@ -723,7 +725,7 @@ export const useStore = create<AppState>()(
 
       // ─── Invoice Generation ───────────────────────────────────────────
 
-      generateInvoice(saleDate?: string) {
+      generateInvoice(saleDate?: string, opts?: { stay?: boolean }) {
         const s = get();
         const { currentOrder, businessProfile, invoiceCounters, testInvoiceCounters, customers } = s;
         if (!currentOrder || !businessProfile) return null;
@@ -920,7 +922,7 @@ export const useStore = create<AppState>()(
           packagingEntries: [...s.packagingEntries, ...newPkgEntries],
           currentOrder: null,
           orderStep: 1,
-          currentPage: 'invoice-view',
+          ...(opts?.stay ? {} : { currentPage: 'invoice-view' as const }),
           selectedInvoiceId: invoice.id,
         });
         // Invoice generated successfully — the persisted draft is no longer

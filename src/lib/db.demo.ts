@@ -14,6 +14,7 @@ import type {
   StockTransaction,
   ReadyStockTransaction,
   Expense,
+  PurchaseBill,
   Employee,
   EmployeeLeave,
   EmployeeAdvance,
@@ -680,6 +681,26 @@ export async function saveReorderLevel(
   }>('reorder_levels', { raw: {}, packaging: {}, ready: {} });
   levels[category][itemId] = level;
   lsSet('reorder_levels', levels);
+}
+
+// ─── Purchase Bills ───────────────────────────────────────────────────────────
+
+export async function loadPurchaseBillsInRange(_orgId: string, fromDdMmYyyy: string, toDdMmYyyy: string): Promise<PurchaseBill[]> {
+  const from = parseDDMMYYYY(fromDdMmYyyy);
+  const to = parseDDMMYYYY(toDdMmYyyy);
+  return lsGet<PurchaseBill[]>('purchase_bills', [])
+    .filter(b => { const d = parseDDMMYYYY(b.billDate); return d >= from && d <= to; })
+    .sort((a, b) => parseDDMMYYYY(b.billDate) - parseDDMMYYYY(a.billDate));
+}
+
+export async function savePurchaseBill(_orgId: string, bill: PurchaseBill): Promise<void> {
+  const bills = lsGet<PurchaseBill[]>('purchase_bills', []).filter(b => b.id !== bill.id);
+  bills.push(bill);
+  lsSet('purchase_bills', bills);
+}
+
+export async function deletePurchaseBill(_orgId: string, id: string): Promise<void> {
+  lsSet('purchase_bills', lsGet<PurchaseBill[]>('purchase_bills', []).filter(b => b.id !== id));
 }
 
 // ─── Expenses ──────────────────────────────────────────────────────────────────

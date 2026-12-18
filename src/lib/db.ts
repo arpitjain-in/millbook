@@ -8,6 +8,8 @@
 import { supabase } from './supabase';
 import type {
   BusinessProfile,
+  PurchaseBill,
+  PurchaseItem,
   Customer,
   Invoice,
   OrderItem,
@@ -1482,6 +1484,72 @@ export async function saveReorderLevel(
       { org_id: orgId, category, item_id: itemId, level },
       { onConflict: 'org_id,category,item_id' },
     );
+  if (error) throw error;
+}
+
+// ─── Purchase Bills ───────────────────────────────────────────────────────────
+
+function rowToPurchaseBill(r: Record<string, unknown>): PurchaseBill {
+  return {
+    id: r.id as string,
+    supplierName: r.supplier_name as string,
+    supplierGstin: (r.supplier_gstin as string | null) ?? undefined,
+    supplierState: r.supplier_state as string,
+    billNo: r.bill_no as string,
+    billDate: fromDbDate(r.bill_date as string),
+    isInterState: !!r.is_inter_state,
+    items: (r.items as PurchaseItem[]) ?? [],
+    taxableTotal: Number(r.taxable_total),
+    cgstTotal: Number(r.cgst_total),
+    sgstTotal: Number(r.sgst_total),
+    igstTotal: Number(r.igst_total),
+    otherCharges: Number(r.other_charges),
+    roundOff: Number(r.round_off),
+    totalAmount: Number(r.total_amount),
+    itcEligible: r.itc_eligible !== false,
+    notes: (r.notes as string | null) ?? undefined,
+  };
+}
+
+export async function loadPurchaseBillsInRange(orgId: string, fromDdMmYyyy: string, toDdMmYyyy: string): Promise<PurchaseBill[]> {
+  const { data, error } = await supabase
+    .from('purchase_bills')
+    .select('*')
+    .eq('org_id', orgId)
+    .gte('bill_date', toDbDate(fromDdMmYyyy))
+    .lte('bill_date', toDbDate(toDdMmYyyy))
+    .order('bill_date', { ascending: false })
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(rowToPurchaseBill);
+}
+
+export async function savePurchaseBill(orgId: string, bill: PurchaseBill): Promise<void> {
+  const { error } = await supabase.from('purchase_bills').upsert({
+    id: bill.id,
+    org_id: orgId,
+    supplier_name: bill.supplierName,
+    supplier_gstin: bill.supplierGstin || null,
+    supplier_state: bill.supplierState,
+    bill_no: bill.billNo,
+    bill_date: toDbDate(bill.billDate),
+    is_inter_state: bill.isInterState,
+    items: bill.items,
+    taxable_total: bill.taxableTotal,
+    cgst_total: bill.cgstTotal,
+    sgst_total: bill.sgstTotal,
+    igst_total: bill.igstTotal,
+    other_charges: bill.otherCharges,
+    round_off: bill.roundOff,
+    total_amount: bill.totalAmount,
+    itc_eligible: bill.itcEligible,
+    notes: bill.notes || null,
+  });
+  if (error) throw error;
+}
+
+export async function deletePurchaseBill(orgId: string, id: string): Promise<void> {
+  const { error } = await supabase.from('purchase_bills').delete().eq('org_id', orgId).eq('id', id);
   if (error) throw error;
 }
 

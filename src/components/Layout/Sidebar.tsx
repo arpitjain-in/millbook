@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Users, ShoppingCart, FileText,
   PackageCheck, Box, IndianRupee, Settings,
-  FlaskConical, LogOut, BarChart3, Wallet, UserCheck, Eye,
+  FlaskConical, LogOut, BarChart3, Wallet, UserCheck, Eye, Landmark, ShoppingBag,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { AppPage } from '../../types';
@@ -101,11 +101,13 @@ export default function Sidebar() {
       heading: 'Reports',
       items: [
         { label: 'Reports', page: 'reports', icon: <BarChart3 size={16} /> },
+        { label: 'GST Returns', page: 'gst-returns', icon: <Landmark size={16} /> },
       ],
     },
     {
       heading: 'Finance',
       items: [
+        { label: 'Purchases', page: 'purchases', icon: <ShoppingBag size={16} /> },
         { label: 'Expenses', page: 'expense', icon: <Wallet size={16} /> },
         { label: 'Salary', page: 'salary-list', icon: <UserCheck size={16} /> },
       ],

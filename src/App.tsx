@@ -28,6 +28,8 @@ const ProductionEntry  = lazy(() => import('./components/Inventory/ProductionEnt
 const PriceList        = lazy(() => import('./components/Pricing/PriceList'));
 const FactoryPricing   = lazy(() => import('./components/Pricing/FactoryPricing'));
 const ReportsPage      = lazy(() => import('./components/Reports/ReportsPage'));
+const GstReturnPage    = lazy(() => import('./components/Reports/GstReturnPage'));
+const PurchasesPage    = lazy(() => import('./components/Purchases/PurchasesPage'));
 const ExpensePage      = lazy(() => import('./components/Expenses/ExpensePage'));
 const SalaryListPage   = lazy(() => import('./components/Salary/SalaryListPage'));
 const SalaryDetailPage = lazy(() => import('./components/Salary/SalaryDetailPage'));
@@ -158,6 +160,8 @@ export default function App() {
       case 'price-list':       return <PriceList />;
       case 'factory-pricing':  return <FactoryPricing />;
       case 'reports':          return <ReportsPage />;
+      case 'gst-returns':      return <GstReturnPage />;
+      case 'purchases':        return <PurchasesPage />;
       case 'expense':          return <ExpensePage />;
       case 'salary-list':      return <SalaryListPage />;
       case 'salary-detail':    return <SalaryDetailPage />;
