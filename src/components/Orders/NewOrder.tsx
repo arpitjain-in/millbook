@@ -184,7 +184,7 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
     setOrderDiscount, setProformaDiscount,
     setOrderCharges, setProformaCharges,
     clearOrder, clearProforma,
-    rawMaterialStock, packagingStock, readyStock, priceList, navigate,
+    rawMaterialStock, packagingStock, readyStock, navigate,
   } = useStore();
 
   const isProforma = mode === 'proforma';
@@ -215,21 +215,22 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
   const [custSearch, setCustSearch] = useState('');
 
   // ── Step 2 state: ₹/kg per SKU, kept as text so the field can be edited freely.
-  // Pre-filled from the cart (if resuming) or the price list.
+  // Starts empty: the user types every rate. Only rates already in a resumed
+  // draft (the cart) are kept.
   const [perKg, setPerKg] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     for (const sku of SELLABLE) {
-      const unitRate = cart.find(i => i.skuId === sku.id)?.rate ?? priceList[sku.id] ?? 0;
+      const unitRate = cart.find(i => i.skuId === sku.id)?.rate ?? 0;
       init[sku.id] = unitRate > 0 && sku.weight > 0 ? String(r2(unitRate / sku.weight)) : '';
     }
     return init;
   });
-  // Exact unit rates from the cart / price list, used until the user edits that
+  // Exact unit rates from the resumed cart, used until the user edits that
   // SKU's ₹/kg — so a ₹755 bag stays ₹755 rather than 30.08 × 25.1 = ₹755.01.
   const [exactRate, setExactRate] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
     for (const sku of SELLABLE) {
-      const r = cart.find(i => i.skuId === sku.id)?.rate ?? priceList[sku.id] ?? 0;
+      const r = cart.find(i => i.skuId === sku.id)?.rate ?? 0;
       if (r > 0) init[sku.id] = r;
     }
     return init;
@@ -273,11 +274,9 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
     GROUPS.find(g => g.category === category)?.skus.forEach(sku => applyPerKg(sku, v));
   };
 
-  const resetRatesToPriceList = () => {
-    SELLABLE.forEach(sku => {
-      const pl = priceList[sku.id] ?? 0;
-      applyPerKg(sku, pl > 0 && sku.weight > 0 ? String(r2(pl / sku.weight)) : '', pl);
-    });
+  const clearAllRates = () => {
+    SELLABLE.forEach(sku => applyPerKg(sku, ''));
+    setGroupRate({});
   };
 
   const pricedCount = SELLABLE.filter(s => unitRate(s) > 0).length;
@@ -325,6 +324,13 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
   const beforeRound = preDiscount - discountAmount + transportCharges + loadingCharges;
   const grandTotal = Math.round(beforeRound);
   const roundOff = r2(grandTotal - beforeRound);
+  const gstTotal = r2(cgstTotal + sgstTotal + igstTotal);
+  /** GST rate and amount for one product line, as the bill will charge it. */
+  const lineGst = (sku: ProductSKU, taxable: number) => {
+    const rate = !gstEnabled ? 0 : sku.weight > 25 ? 0 : sku.gstRate;
+    const g = calcGST(taxable, rate, inter);
+    return { rate, amount: g.cgst + g.sgst + g.igst };
+  };
   const totalKg = cart.reduce((s, ci) => s + (PRODUCTS.find(p => p.id === ci.skuId)?.weight ?? 0) * ci.quantity, 0);
   const totalUnits = cart.reduce((s, ci) => s + ci.quantity, 0);
 
@@ -442,9 +448,11 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
           <div className={`${card} p-6`}>
             <div className="flex items-center justify-between mb-1">
               <h2 className="font-semibold text-gray-700">Step 2 · Set Rate per kg</h2>
-              <button onClick={resetRatesToPriceList} className="text-xs text-gray-500 hover:text-indigo-600 flex items-center gap-1">
-                <RotateCcw size={12} /> Reset to price list
-              </button>
+              {pricedCount > 0 && (
+                <button onClick={clearAllRates} className="text-xs text-gray-500 hover:text-red-600 flex items-center gap-1">
+                  <RotateCcw size={12} /> Clear all rates
+                </button>
+              )}
             </div>
             <p className="text-xs text-gray-400 mb-4">Enter ₹ per kg. The bag / pouch rate is calculated automatically. Leave blank for products you are not selling.</p>
 
@@ -533,6 +541,7 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
                           {!isProforma && <th className="text-right font-medium pb-1 pl-3 whitespace-nowrap">In stock</th>}
                           <th className="text-center font-medium pb-1">Qty</th>
                           <th className="text-right font-medium pb-1">Amount</th>
+                          {gstEnabled && <th className="text-right font-medium pb-1 pl-3">GST</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
@@ -562,8 +571,21 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
                                 </div>
                               </td>
                               <td className={`py-1.5 pr-1 text-right w-28 ${qty > 0 ? 'font-semibold text-gray-800' : 'text-gray-300'}`}>
-                                {qty > 0 ? fmtINR(qty * rate) : '—'}
+                                {qty > 0 ? fmtINR(qty * rate, true) : '—'}
                               </td>
+                              {gstEnabled && (() => {
+                                const g = lineGst(sku, qty * rate);
+                                return (
+                                  <td className="py-1.5 pl-3 pr-1 text-right w-24 whitespace-nowrap">
+                                    {g.rate > 0 ? (
+                                      <>
+                                        <div className={qty > 0 ? 'text-gray-700' : 'text-gray-300'}>{qty > 0 ? fmtINR(g.amount, true) : '—'}</div>
+                                        <div className="text-[10px] text-gray-400">{g.rate}%</div>
+                                      </>
+                                    ) : <span className="text-xs text-gray-400">Nil</span>}
+                                  </td>
+                                );
+                              })()}
                             </tr>
                           );
                         })}
@@ -582,8 +604,18 @@ export default function NewOrder({ mode = 'order' }: NewOrderProps) {
                 {cart.length} product{cart.length === 1 ? '' : 's'} · {totalUnits} units · {fmtKg(totalKg)} kg
               </div>
               <div className="text-sm">
-                <span className="text-gray-500">Subtotal </span>
-                <span className="font-bold text-indigo-700 text-base">{fmtINR(subtotal)}</span>
+                <span className="text-gray-500">Taxable </span>
+                <span className="font-semibold text-gray-800">{fmtINR(subtotal, true)}</span>
+              </div>
+              {gstEnabled && (
+                <div className="text-sm" title={inter ? 'IGST' : `CGST ${fmtINR(cgstTotal, true)} + SGST ${fmtINR(sgstTotal, true)}`}>
+                  <span className="text-gray-500">{inter ? 'IGST' : 'GST'} </span>
+                  <span className="font-semibold text-gray-800">{fmtINR(gstTotal, true)}</span>
+                </div>
+              )}
+              <div className="text-sm">
+                <span className="text-gray-500">Total </span>
+                <span className="font-bold text-indigo-700 text-base">{fmtINR(preDiscount, true)}</span>
               </div>
               {hasShortage && (
                 <div className="text-xs text-red-600 font-medium flex items-center gap-1"><AlertTriangle size={12} /> Not enough ready stock</div>
